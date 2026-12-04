@@ -253,7 +253,7 @@ class RoadDamageDetector:
         blurred = cv2.GaussianBlur(gray, (7, 7), 0)
 
         # Black-hat morphology highlights dark depressions (potholes) and thin dark cracks
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (21, 21))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (55, 55))
         blackhat = cv2.morphologyEx(blurred, cv2.MORPH_BLACKHAT, kernel)
         _, thresh = cv2.threshold(blackhat, 32, 255, cv2.THRESH_BINARY)
 

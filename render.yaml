@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: beram-road-damage-api
+    env: python
+    plan: free
+    buildCommand: pip install -r backend/requirements.txt
+    startCommand: uvicorn backend.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: CONFIDENCE_THRESHOLD
+        value: "0.35"
+      - key: SEVERITY_MINOR_MAX_RATIO
+        value: "0.03"
+      - key: SEVERITY_MODERATE_MAX_RATIO
+        value: "0.10"
+      - key: DUPLICATE_DISTANCE_METERS
+        value: "15.0"
+      - key: DUPLICATE_TIME_SECONDS
+        value: "120.0"
