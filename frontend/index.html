@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>BERAM Road Damage Detector — Live Camera & Upload</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">BERAM ML</div>
+      <div>
+        <h1>Road Damage Detection System</h1>
+        <p>Real-Time Pothole &amp; Crack Segmentation (YOLOv8s-seg)</p>
+      </div>
+    </div>
+    <nav class="nav-tabs" aria-label="Main navigation">
+      <button class="nav-btn active" data-tab="liveTab">Live Detection</button>
+      <button class="nav-btn" data-tab="uploadTab">Image Upload</button>
+      <button class="nav-btn" data-tab="mapTab">Live Map</button>
+      <a class="nav-btn" id="streamlitLink" href="http://localhost:8501" target="_blank" rel="noopener">
+        Streamlit Dashboard &#8599;
+      </a>
+    </nav>
+  </header>
+
+  <main class="container">
+    <div id="modelBanner" class="banner banner-warn">
+      <span id="modelBannerText">Checking backend model status...</span>
+      <span id="networkStatusPill" class="badge badge-minor">Online</span>
+    </div>
+
+    <div id="httpsBanner" class="banner banner-error hidden">
+      <span>
+        Camera and GPS on mobile browsers require <strong>HTTPS</strong> (or localhost).
+        Open this app via your HTTPS tunnel / Render / Hugging Face Spaces URL on your phone.
+      </span>
+    </div>
+
+    <section class="stats-grid" aria-label="Session telemetry">
+      <div class="stat-card">
+        <div class="stat-label">Live FPS</div>
+        <div class="stat-value" id="statFps">0.0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Reports Sent</div>
+        <div class="stat-value" id="statReports">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Duplicates Skipped</div>
+        <div class="stat-value" id="statDuplicates">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Offline Queue</div>
+        <div class="stat-value" id="statOffline">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">GPS Status</div>
+        <div class="stat-value" id="statGps" style="font-size: 0.95rem;">Waiting...</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: LIVE PHONE CAMERA -->
+    <section id="liveTab" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Phone Camera Detection</h2>
+          <span class="inline-note" id="latencyLabel">Latency: -- ms</span>
+        </div>
+
+        <div class="controls-row">
+          <button id="startBtn" class="btn btn-primary">Start Detection</button>
+          <button id="stopBtn" class="btn btn-danger" disabled>Stop Detection</button>
+          <button id="syncQueueBtn" class="btn btn-outline" disabled>Sync Offline Queue</button>
+
+          <label class="setting-pill">
+            <input type="checkbox" id="autoReportToggle" checked />
+            Auto-Report Defects
+          </label>
+          <label class="setting-pill">
+            <input type="checkbox" id="privacyBlurToggle" />
+            Blur Faces
+          </label>
+          <label class="setting-pill">
+            Target FPS:
+            <select id="targetFpsSelect">
+              <option value="5">5 FPS</option>
+              <option value="7" selected>7 FPS</option>
+              <option value="10">10 FPS</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="camera-stage">
+          <video id="cameraVideo" autoplay playsinline muted></video>
+          <canvas id="overlayCanvas"></canvas>
+          <div class="live-hud">
+            <span class="hud-pill" id="hudDetection">Idle</span>
+            <span class="hud-pill" id="hudCoords">GPS: --</span>
+          </div>
+        </div>
+
+        <p class="inline-note">
+          Safety: Walk on the footpath or side of the road while testing. Severity is estimated
+          from 2D segmentation mask area relative to frame area.
+        </p>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Detection &amp; Reporting Log</h2>
+          <button id="clearLogBtn" class="btn btn-outline" style="padding: 0.35rem 0.7rem; font-size: 0.8rem;">
+            Clear Log
+          </button>
+        </div>
+        <ul id="eventLog" class="event-log">
+          <li><span>Waiting to start camera...</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- TAB 2: IMAGE UPLOAD -->
+    <section id="uploadTab" class="tab-panel hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2>Image Upload &amp; Segmentation Test</h2>
+        </div>
+        <div class="controls-row">
+          <input type="file" id="uploadInput" accept="image/*" />
+          <button id="analyzeUploadBtn" class="btn btn-primary">Run Segmentation</button>
+          <button id="saveUploadReportBtn" class="btn btn-outline" disabled>
+            Save Detection to Map
+          </button>
+        </div>
+        <p class="inline-note" id="uploadStatus">
+          Upload a road photo to inspect predicted segmentation masks, labels, confidence, and severity.
+        </p>
+
+        <div id="uploadResults" class="hidden">
+          <div class="compare-grid">
+            <div class="image-box">
+              <h3>Original Image</h3>
+              <img id="originalPreview" alt="Original road image" />
+            </div>
+            <div class="image-box">
+              <h3>Segmented Mask Output</h3>
+              <img id="annotatedPreview" alt="Annotated road image with segmentation masks" />
+            </div>
+          </div>
+
+          <div class="table-wrap" style="margin-top: 1rem;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Class</th>
+                  <th>Confidence</th>
+                  <th>Mask Area</th>
+                  <th>Severity (Area-Based Estimate)</th>
+                </tr>
+              </thead>
+              <tbody id="uploadDetectionsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE MAP PREVIEW -->
+    <section id="mapTab" class="tab-panel hidden">
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Reports Map (Auto-refreshes every 3s)</h2>
+          <button id="refreshMapBtn" class="btn btn-outline" style="padding: 0.4rem 0.8rem; font-size: 0.82rem;">
+            Refresh Now
+          </button>
+        </div>
+        <div id="quickMap"></div>
+        <p class="inline-note">
+          Red pins = Potholes, Amber pins = Cracks. Click any pin to inspect the saved photo,
+          severity, confidence, timestamp, and coordinates. For full filtering and analytics, open the Streamlit Dashboard.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>
