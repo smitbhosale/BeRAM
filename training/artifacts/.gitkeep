@@ -1,0 +1,5 @@
+# Place trained Colab/Kaggle artifacts here:
+# - best.pt
+# - results.png
+# - confusion_matrix.png
+# - val_predictions.jpg
